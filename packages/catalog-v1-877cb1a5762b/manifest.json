@@ -1,0 +1,29 @@
+{
+  "version": "catalog-v1-877cb1a5762b",
+  "schema": 1,
+  "baseline": "catalog-2026-12-26-corrected-dcdcf90780fc",
+  "counts": {
+    "entries": 5906,
+    "profiles": 10580,
+    "selectable": 8131,
+    "scenes": 2803,
+    "participants": 7046,
+    "legacy": 698,
+    "external": 0,
+    "illustrations": 0
+  },
+  "checksums": {
+    "assets/skywalk.webp": "b503d836cc2cdee4e4e73aa5fb10534baeb76d8f88a72e31fa664d3eb2d2cc8f",
+    "assets/mark.webp": "991aee6854d71a279eb52a8ad0563e6f2801f670d28daada366e5c854a3edeb0",
+    "assets/mark-light.png": "aeaf0004eccd9a3c42f07fdce203361e087b7ffd161de8275cb27824d95744d2",
+    "assets/OFL.txt": "b94a8d1f6ed56559d3166c039449382fe65ad18be4aa399f3c2f304f9e24e8a3",
+    "assets/DotMatrixMono-Regular.woff2": "ff00404b994caa80e277fc4fe45f03fd554b0465f95d01cc26dc7c18f42d7343",
+    "assets/tokens.css": "1bfede592f7445041e5dad8d928f5cb1678a93b59e56cd085665ed7deee26559",
+    "header/header.js": "bcd61cc7fb1e50608183f6513439ff88731cc413c1dd6d107429f53929ce67a2",
+    "header/theme.js": "51850f32403b58fca31ccfec5ad453f9fd6fd9e3e082262403745baa4cad427d",
+    "header/header.css": "5050d3627b7ff2c9b01225288be2717c000e1ff03d3c048b681713348082d9e5",
+    "header/embed.css": "e98923d349aaa7e9c83f3da18fb8579efb32b5005510752c116e128f58f44bbb",
+    "header/logo.svg": "97af251f9a2699d0010fa227da17ff34357c1009e5395af32afdf2c4434d0d31",
+    "guide.json": "5bd2d9700f8d932ecab4a450ec1280d77df7b8a59e596260306fb741dfaccdfc"
+  }
+}
