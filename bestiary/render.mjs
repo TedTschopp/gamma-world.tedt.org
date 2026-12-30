@@ -11,6 +11,13 @@ const plural=(n,s)=>number(n,s);
 const relatedScenes=(e,scenes)=>scenes.filter(s=>s.participants.some(p=>p.ref.entry===e.id));
 const chosen=e=>e.profiles.filter(p=>p.selectable);
 const searchable=e=>e.indexAll||!chosen(e).length?e.profiles:chosen(e);
+const primary=(e,p)=>p.typeOverride||e.kind;
+const mixed=e=>e.profiles.some(p=>p.typeOverride);
+const profileType=(e,p)=>mixed(e)?primary(e,p):null;
+const typeGuide=`<p class="note"><strong>Animal</strong> means a real-world animal in its ordinary form.
+  <strong>Mutant</strong> means the source identifies a mutation or a mutant lineage.
+  <strong>Creature</strong> covers other fictional or unidentified beings, including aliens.
+  A family can appear in more than one list, but each profile has only one of these types.</p>`;
 const recordType=p=>p.referenceLabel||(p.referenceOnly?'Source reference':p.context?'Encounter only':p.purpose==='generation-procedure'?'Generator':
   p.descriptionOnly?'Description Only':p.kind||'Reference');
 const role=e=>e.profiles.every(p=>p.referenceLabel&&p.referenceLabel===e.profiles[0].referenceLabel)?e.profiles[0].referenceLabel:
@@ -61,12 +68,12 @@ const primaryUses=['Encounters','NPCs','Player Options','Hazards','Vehicles','To
 const browse=(key,value)=>root+'?'+key+'='+encodeURIComponent(value)+'#results';
 const roles=(e,p)=>uniq([...(p.uses||[]),
   ...(e.indexAll&&['technical-template','acquired-template','template'].includes(p.purpose)?['Templates']:[]),
-  ...(e.kind==='NPC'||p.purpose==='individual'?['NPCs']:[]),
+  ...(primary(e,p)==='NPC'||p.purpose==='individual'?['NPCs']:[]),
   ...(p.purpose==='character-option'?['Player Options']:[]),
   ...(['Hazard','Vehicle'].includes(e.kind)?[e.kind+'s']:[])]);
 function directory({entries,encounters}){
   // A printed subtype applies to one profile, not to every sibling in its family.
-  const memberships=entries.flatMap(e=>uniq([e.kind,...searchable(e).map(p=>p.subtype).filter(Boolean)]));
+  const memberships=entries.flatMap(e=>uniq(searchable(e).flatMap(p=>[primary(e,p),p.subtype].filter(Boolean))));
   const types=group(memberships,k=>k).map(([kind,items])=>({
     key:kind,label:kind==='Other'?'Other':kind+'s',size:items.length,url:browse('type',kind)
   }));
@@ -106,6 +113,7 @@ export function browseDirectory(data,section){
   const name='All '+section;
   const items=section==='types'?types:uses;
   return heading(name)+`<section class="page"><h1>${name}</h1>
+    ${section==='types'&&!data.sample?typeGuide:''}
     ${list(items.toSorted((a,b)=>a.label.localeCompare(b.label)),i=>
       `<div class="line row">${cta(i.url,i.label+' ('+i.size+')')}</div>`)}
     ${section==='uses'&&references.length?`<section class="block" id="templates">
@@ -127,7 +135,7 @@ function resultLink(e,p,scenes){
   const title=sceneName||p.title;
   return `<div class="${p.context?'encounter-link':'profile-link'}" data-target="${h(p.anchor)}">
     ${link(path(e.id,p.anchor),title)}
-    <small>${p.context?h(p.edition)+' · ':''}${!p.selectable&&(!p.context||e.indexAll)?h(recordType(p))+' · ':''}${citation}</small></div>`;
+    <small>${mixed(e)?h(primary(e,p))+' · ':''}${p.context?h(p.edition)+' · ':''}${!p.selectable&&(!p.context||e.indexAll)?h(recordType(p))+' · ':''}${citation}</small></div>`;
 }
 
 function direct(e){
@@ -175,14 +183,16 @@ export function catalog(data){
   const pubs=Object.entries(Object.fromEntries(blocks.flatMap(p=>p.citations.map(r=>[r.source,r.title])))).sort((a,b)=>a[1].localeCompare(b[1]));
   const menus=[
     ['edition','Edition or ruleset',field('edition','Edition or ruleset',editions.map(x=>[x,x]),'Find an edition or ruleset')],
-    ['type','Type',field('type','Type',types.map(i=>[i.key,i.key]))],
+    ['type','Type',(bulk?typeGuide:'')+field('type','Type',types.map(i=>[i.key,i.key]))],
     ...(filters.length?[['use','Use',field('use','Use',filters.map(key=>[key,key]))]]:[]),
     ['more','More filters',field('source','Source',pubs,'Find a source')+
       field('statistics','Game statistics',[['','All entries'],['with','Entries with game statistics'],['description','Description-only entries']])]
   ];
   const index=entries.map(e=>({id:e.id,name:e.name,kind:e.kind,aliases:e.aliases,statistics:statisticStatus(e),
+    ...(mixed(e)?{familySummary:e.summary||''}:{}),
     initial:initial(e),url:direct(e),alternatives:e.alternatives,detail:e.alternatives?(e.note||e.summary):undefined,
-    profiles:searchable(e).map(p=>({id:p.anchor,name:p.title,edition:p.edition,aliases:p.aliases,uses:roles(e,p),subtype:p.subtype,
+    profiles:searchable(e).map(p=>({id:p.anchor,name:p.title,edition:p.edition,aliases:p.aliases,uses:roles(e,p),subtype:p.subtype,typeOverride:p.typeOverride,
+      ...(mixed(e)&&p.description?{description:p.description}:{}),
       ...(p.lookupTerms?.length?{lookupTerms:p.lookupTerms}:{}),
       ...(p.selectable?{}:{reference:recordType(p)}),
       sources:p.citations.map(c=>c.source),label:p.citations[0].title}))}));
@@ -418,7 +428,7 @@ function record(e,p,scenes,canSwitch) {
     <div class="line actions"><a href="#overview">${h(e.name)} overview</a><a class="js" href="#print">Print options</a></div>
     <div class="profile-title line"><h2>${h(entryTitle(e,p))}</h2>
       ${canSwitch?'<button class="js btn" type="button" data-switch aria-controls="choose" aria-expanded="false">Change profile</button>':''}</div>
-    <p class="provenance">${join(p.edition,p.citations[0].title,recordType(p))}</p>
+    <p class="provenance">${join(profileType(e,p),p.edition,p.citations[0].title,recordType(p))}</p>
     ${p.descriptionOnly?`<p class="note">${p.referenceOnly||recordType(p)==='Description Only'?'':'<strong>Description Only.</strong> '}${h(p.reason||(p.proseOnly?'The text describes this subject without a separate statistics table.':'This source provides no game statistics for this record.'))}</p>`:
       p.proseOnly?'<p class="note">These details appear in the text, without a separate statistics table.</p>':''}
     ${p.credit?`<p class="credit">${h(p.credit)}</p>`:''}
@@ -453,7 +463,7 @@ function chooser(e,options){
   const facets=[
     ['edition','Edition or ruleset',p=>[p.edition]],
     ['source','Source',p=>uniq(p.citations.map(c=>c.title))],
-    ['type','Type',p=>[p.subtype||e.kind]],
+    ['type','Type',p=>[p.typeOverride||p.subtype||e.kind]],
     ['use','Use',p=>roles(e,p).length?roles(e,p):[p.kind]]
   ].map(([key,label,get])=>({key,label,get,values:uniq(options.flatMap(get)).filter(Boolean).sort(key==='edition'?editionOrder:undefined)}))
     .filter(f=>f.values.length>1);
@@ -472,7 +482,7 @@ function chooser(e,options){
       <summary><i aria-hidden="true">▾</i><span>${h(name)}</span><small class="count">${units(ps)}</small></summary>
       ${list(ps,p=>`<div class="profile-link" data-target="${h(p.anchor)}"
         ${list(facets,f=>` data-${f.key}="${f.get(p).map(value=>f.values.indexOf(value)).join(' ')}"`)}>
-        <a href="#${h(p.anchor)}"><strong>${h(p.title)}</strong><small>${h(p.citations[0].title)}</small></a></div>`)}
+        <a href="#${h(p.anchor)}"><strong>${h(p.title)}</strong><small>${join(profileType(e,p),p.citations[0].title)}</small></a></div>`)}
     </details>`)}
   </section>`;
 }
@@ -488,7 +498,7 @@ export function entry(e,encounters){
   return `${heading(e.name,false,e.kind)}
   <div id="guide"${single?` data-inline="${h(single.anchor)}"`:''}><section id="overview" class="spread ${general?'':'no-plate'}">
   ${general?art(general):''}
-  <div class="intro"><div class="series">${join(e.kind,role(e)||null,plural(sourcesCount,'source'))}</div>
+  <div class="intro"><div class="series">${join(...uniq([e.kind,...e.profiles.map(p=>primary(e,p))]),role(e)||null,plural(sourcesCount,'source'))}</div>
     <h1>${h(e.name)}</h1>${e.summary?`<p class="lead">${h(e.summary)}</p>`:''}
   </div>
   <div class="family-body">

@@ -371,15 +371,21 @@ if($('#index')){
     return results;
   }
   let candidates=[];
+  // A family can have ordinary and altered profiles. The family name is shared;
+  // its default type must not leak into a different form or edition.
+  const profileTypes=(item,p)=>[p.typeOverride||item.kind,p.subtype].filter(Boolean);
+  const focusedForm=item=>item.familySummary!=null&&item.profiles.length===1?item.profiles[0]:null;
+  const displayName=(item,p)=>p?.typeOverride&&/^mutant(s)? /i.test(item.name)?p.name:item.name;
   function matches(choices,ordered=true){
     const allows=(key,val)=>!choices[key]?.length||choices[key].includes(val);
     const results=[];
     for(const item of candidates){
       if(!allows('letter',item.initial)||!allows('statistics',item.statistics))continue;
-      const profiles=item.profiles.filter(p=>(allows('type',item.kind)||allows('type',p.subtype))&&allows('edition',p.edition)&&p.sources.some(s=>allows('source',s))
+      const profiles=item.profiles.filter(p=>(!choices.type?.length||profileTypes(item,p).some(t=>allows('type',t)))&&allows('edition',p.edition)&&p.sources.some(s=>allows('source',s))
         &&(!choices.use?.length||p.uses.some(u=>allows('use',u))));
       if(!profiles.length)continue;
-      const kind=allows('type',item.kind)?item.kind:profiles[0].subtype;
+      const kind=allows('type',item.kind)&&profiles.some(p=>!p.typeOverride)
+        ?item.kind:profileTypes(item,profiles[0]).find(t=>allows('type',t));
       results.push({...item,kind,profiles,score:item.base==null?0:Math.min(item.base,...profiles.map(p=>p.rank))});
     }
     if(!ordered)return results;
@@ -547,9 +553,10 @@ if($('#index')){
     link.textContent=totals(shown);
     live.append(link);
     for(const item of shown.slice(0,3)){
-      const p=item.profiles.length===1&&plain(item.name)!==q?item.profiles[0]:null;
+      const p=focusedForm(item)||(item.profiles.length===1&&plain(item.name)!==q?item.profiles[0]:null);
       const a=document.createElement('a');
-      a.textContent=item.name+(p&&p.name!==item.name?' · '+p.name:'');
+      const name=displayName(item,p);
+      a.textContent=name+(p&&p.name!==name?' · '+p.name:'');
       if(item.score===4&&p?.lookupTerms){
         const label=p.lookupTerms.find((s,i)=>rank([p.gloss[i]],q)<99);
         if(label)a.textContent=label+' — '+item.name;
@@ -635,7 +642,7 @@ if($('#index')){
     let blocked;
     for(const item of candidates)for(const p of item.profiles){
       if(item.base!==0&&p.rank!==0)continue;
-      const values={letter:[item.initial],type:[item.kind,p.subtype],edition:[p.edition],source:p.sources,use:p.uses,statistics:[item.statistics]};
+      const values={letter:[item.initial],type:profileTypes(item,p),edition:[p.edition],source:p.sources,use:p.uses,statistics:[item.statistics]};
       const keys=Object.keys(filters).filter(k=>!values[k].some(v=>filters[k].includes(v)));
       if(!blocked||keys.length<blocked.length)blocked=keys;
     }
@@ -817,6 +824,18 @@ if($('#index')){
         n+' of '+item.total+' profiles')+(refs?' · '+refs+(refs===1?' record':' records'):'');
       $('.match-count',row).textContent=count;
       $('[data-result-kind]',row).textContent=item.kind;
+      if(item.familySummary!=null){
+        const form=focusedForm(item),title=$('h3 a',row);
+        title.href='/bestiary/'+item.id+'/'+(form?'#'+form.id:'');
+        $('span',title).textContent=displayName(item,form);
+        const description=$('.card-body p',row);
+        if(description){
+          const sameType=item.profiles.every(p=>(p.typeOverride||byEntry.get(item.id).kind)===item.kind);
+          const best=sameType&&item.profiles.find(p=>p.description);
+          description.textContent=best?best.description:item.familySummary;
+          description.hidden=sameType&&!best;
+        }
+      }
       let gloss=$('[data-lookup-match]',row);
       if(item.score===4){
         const list=item.profiles.flatMap(p=>(p.lookupTerms||[]).filter((term,i)=>rank([p.gloss[i]],q)<99));
@@ -1126,7 +1145,7 @@ if($('#index')){
     const exact=shown.filter(i=>i.score===0);
     if(exact.length===1&&!exact[0].alternatives&&plain(find.value)){
       const best=exact[0];
-      const profile=best.profiles.length===1 && plain(best.name)!==plain(find.value)?best.profiles[0]:null;
+      const profile=focusedForm(best)||(best.profiles.length===1 && plain(best.name)!==plain(find.value)?best.profiles[0]:null);
       location.assign('/bestiary/'+best.id+'/'+(profile?'#'+profile.id:''));
     }else{
       save(false,true);
